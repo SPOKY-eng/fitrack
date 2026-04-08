@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>FitTrack Pro · Тренировки и здоровье</title>
+  <!-- PWA-манифест -->
+  <link rel="manifest" href="data:application/manifest+json,{name:'FitTrack Pro',short_name:'FitTrack',icons:[{src:'https://cdn-icons-png.flaticon.com/512/2936/2936886.png',sizes:'512x512',type:'image/png'}],theme_color:'#0b1120',background_color:'#0b1120',display:'standalone',orientation:'portrait'}">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/dexie@3.2.3/dist/dexie.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1"></script>
+  <style>
+    /* === ПОЛНЫЙ СТИЛЬ ПРИЛОЖЕНИЯ === */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      transition: background 0.3s, color 0.3s;
+      will-change: transform;
+    }
+    body.theme-dark { background: #0b1120; color: #f1f5f9; }
+    body.theme-light { background: #f8fafc; color: #0f172a; }
+    body.theme-blue { background: #0f172a; color: #e0f2fe; }
+    body.theme-green { background: #0a1c1a; color: #d1fae5; }
+    body.theme-purple { background: #1a0b2e; color: #ede9fe; }
+    body.theme-orange { background: #1c120b; color: #ffedd5; }
+    body.neon .card, body.neon .btn, body.neon .icon-btn, body.neon .bottom-nav {
+      box-shadow: 0 0 var(--neon-intensity, 12px) var(--neon-color, #38bdf8), 0 0 calc(var(--neon-intensity, 12px) * 2) var(--neon-color, #38bdf8);
+    }
+    body.neon .btn { text-shadow: 0 0 5px rgba(255,255,255,0.5); }
+    #app {
+      width: 100%;
+      max-width: 480px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.8);
+      border-radius: 0 0 40px 40px;
+      overflow: hidden;
+      transition: background 0.3s, border-color 0.3s;
+      position: relative;
+    }
+    body.theme-dark #app { background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%); border: 1px solid rgba(56,189,248,0.15); }
+    body.theme-light #app { background: #ffffff; border: 1px solid #cbd5e1; }
+    body.theme-blue #app { background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%); border: 1px solid #3b82f6; }
+    body.theme-green #app { background: linear-gradient(145deg, #064e3b 0%, #065f46 100%); border: 1px solid #10b981; }
+    body.theme-purple #app { background: linear-gradient(145deg, #4c1d95 0%, #5b21b6 100%); border: 1px solid #a78bfa; }
+    body.theme-orange #app { background: linear-gradient(145deg, #9a3412 0%, #c2410c 100%); border: 1px solid #f97316; }
+    #onboardingOverlay {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15,23,42,0.98); z-index: 1000;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      padding: 20px; backdrop-filter: blur(8px); transition: opacity 0.3s;
+    }
+    .onboarding-slide { max-width: 100%; text-align: center; padding: 0 8px; }
+    .onboarding-icon { font-size: 64px; margin-bottom: 20px; color: #38bdf8; }
+    .onboarding-title { font-size: 28px; font-weight: 700; margin-bottom: 12px; word-break: break-word; }
+    .onboarding-desc { font-size: 16px; opacity: 0.9; margin-bottom: 24px; padding: 0 8px; word-break: break-word; }
+    .onboarding-features { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 24px 0; }
+    .feature-item { background: rgba(56,189,248,0.1); border-radius: 16px; padding: 10px; width: 85px; border: 1px solid rgba(56,189,248,0.3); }
+    .feature-item i { font-size: 24px; color: #38bdf8; margin-bottom: 6px; }
+    .feature-item span { font-size: 12px; display: block; word-break: break-word; }
+    .onboarding-dots { display: flex; gap: 8px; margin: 16px 0; }
+    .dot { width: 8px; height: 8px; border-radius: 4px; background: #475569; transition: 0.2s; }
+    .dot.active { background: #38bdf8; width: 24px; }
+    .onboarding-actions { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+    .btn-secondary { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+    .header {
+      padding: 20px 20px 14px; backdrop-filter: blur(12px); border-bottom: 1px solid;
+      display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+    }
+    body.theme-dark .header { background: rgba(15,23,42,0.7); border-bottom-color: rgba(56,189,248,0.2); }
+    body.theme-light .header { background: rgba(255,255,255,0.8); border-bottom-color: #e2e8f0; }
+    body.theme-blue .header { background: rgba(30,41,59,0.8); border-bottom-color: #2563eb; }
+    body.theme-green .header { background: rgba(6,78,59,0.7); border-bottom-color: #10b981; }
+    body.theme-purple .header { background: rgba(76,29,149,0.7); border-bottom-color: #a78bfa; }
+    body.theme-orange .header { background: rgba(154,52,18,0.7); border-bottom-color: #f97316; }
+    .date-badge { font-size: 1.2rem; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    .lang-selector { display: flex; gap: 6px; }
+    .lang-btn { background: transparent; border: 1px solid; border-radius: 30px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    body.theme-dark .lang-btn { border-color: #475569; color: #cbd5e1; }
+    body.theme-light .lang-btn { border-color: #94a3b8; color: #1e293b; }
+    body.theme-blue .lang-btn { border-color: #60a5fa; color: #bfdbfe; }
+    body.theme-green .lang-btn { border-color: #34d399; color: #a7f3d0; }
+    body.theme-purple .lang-btn { border-color: #c4b5fd; color: #ddd6fe; }
+    body.theme-orange .lang-btn { border-color: #fdba74; color: #fed7aa; }
+    .lang-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+    .tab-content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 14px 8px; scroll-behavior: smooth; }
+    .page { display: none; animation: fadeSlide 0.25s ease; }
+    .page.active { display: block; }
+    @keyframes fadeSlide { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .bottom-nav {
+      flex-shrink: 0; backdrop-filter: blur(16px); display: flex; justify-content: space-around;
+      padding: 8px 6px 16px; border-top: 1px solid; z-index: 100;
+    }
+    body.theme-dark .bottom-nav { background: rgba(15,23,42,0.95); border-top-color: rgba(56,189,248,0.25); }
+    body.theme-light .bottom-nav { background: rgba(255,255,255,0.95); border-top-color: #e2e8f0; }
+    body.theme-blue .bottom-nav { background: rgba(30,41,59,0.95); border-top-color: #2563eb; }
+    body.theme-green .bottom-nav { background: rgba(6,78,59,0.95); border-top-color: #10b981; }
+    body.theme-purple .bottom-nav { background: rgba(76,29,149,0.95); border-top-color: #a78bfa; }
+    body.theme-orange .bottom-nav { background: rgba(154,52,18,0.95); border-top-color: #f97316; }
+    .nav-item {
+      display: flex; flex-direction: column; align-items: center; font-size: 11px;
+      background: none; border: none; padding: 6px 8px; border-radius: 40px; cursor: pointer;
+    }
+    body.theme-dark .nav-item { color: #94a3b8; }
+    body.theme-light .nav-item { color: #475569; }
+    body.theme-blue .nav-item { color: #93c5fd; }
+    body.theme-green .nav-item { color: #6ee7b7; }
+    body.theme-purple .nav-item { color: #c4b5fd; }
+    body.theme-orange .nav-item { color: #fdba74; }
+    .nav-item i { font-size: 22px; margin-bottom: 3px; }
+    .nav-item.active { color: #38bdf8; background: rgba(56,189,248,0.1); }
+    .card {
+      backdrop-filter: blur(4px); border-radius: 28px; padding: 18px; margin-bottom: 18px; border: 1px solid;
+    }
+    body.theme-dark .card { background: rgba(15,23,42,0.7); border-color: rgba(56,189,248,0.2); }
+    body.theme-light .card { background: #ffffff; border-color: #e2e8f0; }
+    body.theme-blue .card { background: rgba(30,41,59,0.7); border-color: #2563eb; }
+    body.theme-green .card { background: rgba(6,78,59,0.6); border-color: #10b981; }
+    body.theme-purple .card { background: rgba(76,29,149,0.6); border-color: #a78bfa; }
+    body.theme-orange .card { background: rgba(154,52,18,0.6); border-color: #f97316; }
+    .btn {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8); border: none; color: white;
+      padding: 12px 20px; border-radius: 60px; font-weight: 600; font-size: 14px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 8px 18px #1e3a8a80; cursor: pointer; border: 1px solid #3b82f6;
+    }
+    .btn-outline { background: transparent; box-shadow: none; }
+    body.theme-dark .btn-outline { border-color: #475569; color: #cbd5e1; }
+    body.theme-light .btn-outline { border-color: #94a3b8; color: #1e293b; }
+    body.theme-blue .btn-outline { border-color: #60a5fa; color: #bfdbfe; }
+    body.theme-green .btn-outline { border-color: #34d399; color: #a7f3d0; }
+    body.theme-purple .btn-outline { border-color: #c4b5fd; color: #ddd6fe; }
+    body.theme-orange .btn-outline { border-color: #fdba74; color: #fed7aa; }
+    .btn-small { padding: 8px 14px; font-size: 13px; }
+    .icon-btn {
+      backdrop-filter: blur(4px); width: 42px; height: 42px; border-radius: 42px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    body.theme-dark .icon-btn { background: rgba(51,65,85,0.6); border: 1px solid #475569; color: #e2e8f0; }
+    body.theme-light .icon-btn { background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; }
+    body.theme-blue .icon-btn { background: #1e293b; border: 1px solid #3b82f6; color: #e0f2fe; }
+    body.theme-green .icon-btn { background: #064e3b; border: 1px solid #10b981; color: #a7f3d0; }
+    body.theme-purple .icon-btn { background: #4c1d95; border: 1px solid #a78bfa; color: #ddd6fe; }
+    body.theme-orange .icon-btn { background: #9a3412; border: 1px solid #f97316; color: #fed7aa; }
+    .stopwatch { font-size: 3.5rem; font-weight: 800; text-align: center; margin: 10px 0; letter-spacing: 4px; }
+    .set-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+    .set-table td { padding: 8px 0; border-bottom: 1px solid #334155; }
+    .water-cup { height: 34px; border-radius: 60px; overflow: hidden; margin: 15px 0; border: 1px solid #38bdf8; }
+    body.theme-dark .water-cup { background: #1e293b; }
+    body.theme-light .water-cup { background: #f1f5f9; }
+    body.theme-blue .water-cup { background: #0f172a; }
+    body.theme-green .water-cup { background: #064e3b; }
+    body.theme-purple .water-cup { background: #4c1d95; }
+    body.theme-orange .water-cup { background: #9a3412; }
+    .water-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #38bdf8); transition: width 0.5s; }
+    input, select {
+      border-radius: 30px; padding: 12px 16px; width: 100%; margin: 8px 0;
+    }
+    body.theme-dark input, body.theme-dark select { background: #0f172a; border: 1.5px solid #334155; color: white; }
+    body.theme-light input, body.theme-light select { background: #ffffff; border: 1.5px solid #cbd5e1; color: #0f172a; }
+    body.theme-blue input, body.theme-blue select { background: #1e293b; border: 1.5px solid #2563eb; color: #f8fafc; }
+    body.theme-green input, body.theme-green select { background: #064e3b; border: 1.5px solid #10b981; color: #ecfdf5; }
+    body.theme-purple input, body.theme-purple select { background: #4c1d95; border: 1.5px solid #a78bfa; color: #f5f3ff; }
+    body.theme-orange input, body.theme-orange select { background: #9a3412; border: 1.5px solid #f97316; color: #fff7ed; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .segmented-control { display: flex; border-radius: 60px; padding: 4px; margin-bottom: 16px; }
+    body.theme-dark .segmented-control { background: #1e293b; }
+    body.theme-light .segmented-control { background: #f1f5f9; }
+    body.theme-blue .segmented-control { background: #0f172a; }
+    body.theme-green .segmented-control { background: #064e3b; }
+    body.theme-purple .segmented-control { background: #4c1d95; }
+    body.theme-orange .segmented-control { background: #9a3412; }
+    .segmented-btn { flex:1; background: transparent; border: none; padding: 8px; border-radius: 30px; cursor: pointer; }
+    body.theme-dark .segmented-btn { color: #94a3b8; }
+    body.theme-light .segmented-btn { color: #475569; }
+    body.theme-blue .segmented-btn { color: #93c5fd; }
+    body.theme-green .segmented-btn { color: #6ee7b7; }
+    body.theme-purple .segmented-btn { color: #c4b5fd; }
+    body.theme-orange .segmented-btn { color: #fdba74; }
+    .segmented-btn.active { background: #38bdf8; color: #0f172a; }
+    .weekdays { display: flex; gap: 4px; margin: 12px 0; }
+    .weekday { padding: 8px; border-radius: 20px; text-align: center; font-size: 13px; cursor: pointer; border: 1px solid transparent; flex:1; }
+    body.theme-dark .weekday { background: #1e293b; }
+    body.theme-light .weekday { background: #f1f5f9; color: #0f172a; }
+    body.theme-blue .weekday { background: #0f172a; }
+    body.theme-green .weekday { background: #064e3b; }
+    body.theme-purple .weekday { background: #4c1d95; }
+    body.theme-orange .weekday { background: #9a3412; }
+    .weekday.active { border-color: #38bdf8; background: #0f172a; }
+    .food-item, .log-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155; }
+    .delete-btn { color: #ef4444; cursor: pointer; margin-left: 8px; }
+    .ex-item { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 12px; border-radius: 20px; }
+    body.theme-dark .ex-item { background: #1e293b; }
+    body.theme-light .ex-item { background: #f8fafc; }
+    body.theme-blue .ex-item { background: #1e293b; }
+    body.theme-green .ex-item { background: #064e3b; }
+    body.theme-purple .ex-item { background: #4c1d95; }
+    body.theme-orange .ex-item { background: #9a3412; }
+    .program-name { cursor: pointer; color: #38bdf8; text-decoration: underline; }
+    .calendar-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; margin: 12px 0;
+    }
+    .calendar-day {
+      padding: 6px 0; border-radius: 20px; cursor: pointer; font-size: 13px; aspect-ratio: 1 / 1;
+      display: flex; align-items: center; justify-content: center; background: #1e293b;
+    }
+    body.theme-light .calendar-day { background: #f1f5f9; color: #0f172a; }
+    .calendar-day.today { border: 2px solid #38bdf8; }
+    .calendar-day.period { background: #b91c1c !important; color: white; }
+    .calendar-day.selected { border: 2px solid #fbbf24; }
+    .autocomplete-items {
+      position: absolute; border-radius: 20px; max-height: 200px; overflow-y: auto;
+      width: calc(100% - 28px); z-index: 10;
+    }
+    body.theme-dark .autocomplete-items { background: #1e293b; border: 1px solid #334155; }
+    body.theme-light .autocomplete-items { background: #ffffff; border: 1px solid #cbd5e1; }
+    body.theme-blue .autocomplete-items { background: #0f172a; border: 1px solid #2563eb; }
+    body.theme-green .autocomplete-items { background: #064e3b; border: 1px solid #10b981; }
+    body.theme-purple .autocomplete-items { background: #4c1d95; border: 1px solid #a78bfa; }
+    body.theme-orange .autocomplete-items { background: #9a3412; border: 1px solid #10b981; }
+    .autocomplete-item { padding: 10px 16px; cursor: pointer; }
+    .autocomplete-item:hover { background: #2d3a52; }
+    .tools-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tools-buttons .btn-small { flex: 1 0 auto; }
+    .neon-controls { margin-top: 12px; }
+    .neon-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .neon-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .neon-settings { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .neon-settings input[type="color"] { width: 50px; padding: 2px; margin: 0; }
+    .neon-settings input[type="range"] { flex: 1; margin: 0; }
+    .select-hint { font-size: 12px; color: #94a3b8; margin-top: 8px; margin-bottom: 4px; }
+    .date-input-wrapper { display: flex; gap: 8px; align-items: center; }
+    .date-input-wrapper input[type="date"] { flex: 1; min-width: 0; }
+    .date-input-wrapper .btn-small { width: auto; flex-shrink: 0; }
+    .rest-timer { font-size: 1.5rem; font-weight: bold; margin: 5px 0; }
+    .level-progress { height: 10px; background: #334155; border-radius: 5px; margin: 8px 0; }
+    .level-progress-fill { height: 100%; background: #38bdf8; border-radius: 5px; width: 0%; }
+    .achievement-badge { display: inline-block; background: #1e293b; border-radius: 20px; padding: 4px 10px; margin: 4px; font-size: 12px; border: 1px solid #38bdf8; }
+    .heatmap-cell { width: 12px; height: 12px; border-radius: 3px; background: #1e293b; margin: 1px; }
+    .muscle-volume-bar { height: 8px; background: #334155; border-radius: 4px; margin: 4px 0; }
+    .muscle-volume-fill { height: 100%; background: #38bdf8; border-radius: 4px; }
+    .breath-circle { width: 100px; height: 100px; border-radius: 50%; background: #1e293b; margin: 20px auto; display: flex; align-items: center; justify-content: center; font-size: 24px; border: 2px solid #38bdf8; transition: transform 0.1s; }
+    .chat-container { display: flex; flex-direction: column; height: 400px; }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 8px; background: rgba(0,0,0,0.2); border-radius: 20px; margin-bottom: 12px; }
+    .message { margin-bottom: 12px; display: flex; }
+    .message.user { justify-content: flex-end; }
+    .message-bubble { max-width: 85%; padding: 10px 14px; border-radius: 20px; }
+    .message.user .message-bubble { background: #2563eb; color: white; border-bottom-right-radius: 4px; }
+    .message.ai .message-bubble { background: #1e293b; color: #f1f5f9; border-bottom-left-radius: 4px; border: 1px solid #334155; }
+    .chat-input-area { display: flex; gap: 8px; }
+    .chat-input-area input { flex: 1; margin: 0; }
+    .voice-btn { width: 48px; padding: 0; }
+    .voice-btn.recording { background: #ef4444; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    .typing-indicator { display: flex; gap: 4px; padding: 10px 14px; }
+    .typing-indicator span { width: 8px; height: 8px; background: #94a3b8; border-radius: 50%; animation: typing 1.4s infinite; }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typing { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-10px); } }
+  </style>
+</head>
+<body class="theme-dark">
+<div id="app">
+  <!-- ОНБОРДИНГ -->
+  <div id="onboardingOverlay" style="display: none;">
+    <div class="onboarding-slide" id="onboardingSlide1">
+      <div class="onboarding-icon">💪</div>
+      <div class="onboarding-title">FitTrack Pro</div>
+      <div class="onboarding-desc">Твой умный помощник для тренировок и здоровья</div>
+      <div class="onboarding-features">
+        <div class="feature-item"><i class="fas fa-dumbbell"></i><span>Тренировки</span></div>
+        <div class="feature-item"><i class="fas fa-chart-line"></i><span>Прогресс</span></div>
+        <div class="feature-item"><i class="fas fa-utensils"></i><span>Питание</span></div>
+        <div class="feature-item"><i class="fas fa-robot"></i><span>ИИ-тренер</span></div>
+      </div>
+      <div class="onboarding-dots">
+        <span class="dot active"></span><span class="dot"></span><span class="dot"></span>
+      </div>
+      <div class="onboarding-actions">
+        <button class="btn-small btn-secondary" id="skipOnboarding">Пропустить</button>
+        <button class="btn-small" id="nextOnboarding">Далее</button>
+      </div>
+    </div>
+    <div class="onboarding-slide" id="onboardingSlide2" style="display: none;">
+      <div class="onboarding-icon">📊</div>
+      <div class="onboarding-title">Отслеживай прогресс</div>
+      <div class="onboarding-desc">Записывай вес, замеры, объёмы. Смотри графики и тепловые карты.</div>
+      <div class="onboarding-dots">
+        <span class="dot"></span><span class="dot active"></span><span class="dot"></span>
+      </div>
+      <div class="onboarding-actions">
+        <button class="btn-small btn-secondary" id="skipOnboarding2">Пропустить</button>
+        <button class="btn-small" id="nextOnboarding2">Далее</button>
+      </div>
+    </div>
+    <div class="onboarding-slide" id="onboardingSlide3" style="display: none;">
+      <div class="onboarding-icon">🤖</div>
+      <div class="onboarding-title">ИИ-тренер</div>
+      <div class="onboarding-desc">Задай вопрос — получи план тренировок или расчёт питания. Работает бесплатно и без интернета.</div>
+      <div class="onboarding-dots">
+        <span class="dot"></span><span class="dot"></span><span class="dot active"></span>
+      </div>
+      <div class="onboarding-actions">
+        <button class="btn-small btn-secondary" id="skipOnboarding3">Пропустить</button>
+        <button class="btn-small" id="finishOnboarding">Начать</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="header">
+    <div class="date-badge"><i class="fas fa-calendar-alt"></i> <span id="currentDate"></span></div>
+    <div class="lang-selector" id="langSelector">
+      <button class="lang-btn active" data-lang="ru">RU</button>
+      <button class="lang-btn" data-lang="en">EN</button>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tabContent">
+    <!-- ТРЕНИРОВКА -->
+    <div class="page active" id="page-workout">
+      <div class="card">
+        <div class="card-header"><span><i class="fas fa-stopwatch"></i> <span data-i18n="workout">Тренировка</span></span></div>
+        <div class="stopwatch" id="stopwatchDisplay">00:00:00</div>
+        <div style="display: flex; gap: 12px;">
+          <button class="btn" id="startStopBtn"><i class="fas fa-play"></i> <span data-i18n="start">Старт</span></button>
+          <button class="btn btn-outline" id="pauseStopBtn"><i class="fas fa-pause"></i> <span data-i18n="pause">Пауза</span></button>
+          <button class="btn btn-outline" id="resetStopwatchMainBtn"><i class="fas fa-redo-alt"></i> <span data-i18n="reset">Сброс</span></button>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <span><i class="fas fa-bolt" style="color: #fbbf24;"></i> <span data-i18n="quick_workout">Быстрая тренировка</span></span>
+          <button class="btn-small" id="quickWorkoutBtn"><i class="fas fa-dice"></i> <span data-i18n="generate">Сгенерировать</span></button>
+        </div>
+        <div style="font-size: 12px; margin-top: 8px;"><i class="fas fa-info-circle"></i> <span data-i18n="tip_check">Отмечайте подходы для автоматического отдыха.</span></div>
+        <button class="btn-small btn-outline" id="voiceToggleBtn" style="margin-top:8px;"><i class="fas fa-volume-up"></i> Озвучка вкл</button>
+      </div>
+      <div id="exerciseListContainer"></div>
+      <button class="btn" id="addExerciseBtn" style="width:100%;"><i class="fas fa-plus-circle"></i> <span data-i18n="add_exercise">Добавить упражнение</span></button>
+      <button class="btn" id="finishWorkoutBtn" style="width:100%; background: #16a34a; margin-top: 20px;"><i class="fas fa-check-circle"></i> <span data-i18n="finish">Завершить</span></button>
+      <div style="margin-top:8px;"><input type="text" id="workoutNoteInput" placeholder="Заметка (настроение, самочувствие)"></div>
+    </div>
+
+    <!-- ПРОГРЕСС -->
+    <div class="page" id="page-progress">
+      <div class="card"><h3>📉 <span data-i18n="weight">Вес</span></h3>
+        <div style="display:flex; gap:8px;"><input type="number" id="newWeightInput" placeholder="кг" step="0.1"><button class="btn-small" id="saveWeightBtn"><span data-i18n="save">Сохранить</span></button></div>
+        <canvas id="weightChart" width="400" height="150" style="margin-top:10px;"></canvas>
+        <div id="weightLogList" style="margin-top:12px;"></div>
+      </div>
+      <div class="card"><h3>📏 <span data-i18n="height">Рост</span></h3>
+        <div style="display:flex; gap:8px;"><input type="number" id="newHeightInput" placeholder="см" step="0.1"><button class="btn-small" id="saveHeightBtn"><span data-i18n="save">Сохранить</span></button></div>
+        <div id="heightLogList" style="margin-top:12px;"></div>
+      </div>
+      <div class="card">
+        <h3>📏 <span data-i18n="body_measurements">Замеры тела</span></h3>
+        <div class="grid-2">
+          <input type="number" id="chestInput" placeholder="Грудь (см)" step="0.1">
+          <input type="number" id="waistInput" placeholder="Талия (см)" step="0.1">
+          <input type="number" id="hipsInput" placeholder="Бёдра (см)" step="0.1">
+          <input type="number" id="bicepsInput" placeholder="Бицепс (см)" step="0.1">
+        </div>
+        <button class="btn-small" id="saveMeasurementsBtn"><span data-i18n="save">Сохранить</span></button>
+        <div id="measurementsLogList" style="margin-top:12px;"></div>
+      </div>
+      <div class="card">
+        <h3>👟 Шаги</h3>
+        <div style="display:flex; gap:8px;"><input type="number" id="stepsInput" placeholder="Шаги сегодня"><button class="btn-small" id="saveStepsBtn">Сохранить</button></div>
+        <div>Цель: 10000 шагов</div>
+        <div class="level-progress"><div class="level-progress-fill" id="stepsProgress" style="width:0%"></div></div>
+        <div id="stepsLogList"></div>
+      </div>
+      <div class="card">
+        <h3>💪 Объём по группам мышц</h3>
+        <div id="muscleVolumeContainer"></div>
+      </div>
+    </div>
+
+    <!-- ПИТАНИЕ -->
+    <div class="page" id="page-nutrition">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between;"><span><i class="fas fa-tint"></i> <span data-i18n="water">Вода</span></span><span id="waterDisplay">0 / 0 мл</span></div>
+        <div class="water-cup"><div class="water-fill" id="waterFill" style="width:0%"></div></div>
+        <div style="display:flex; gap:8px;"><button class="btn-small btn-outline" data-water="200">+200 мл</button><button class="btn-small btn-outline" data-water="300">+300 мл</button><button class="btn-small" id="resetWaterBtn"><span data-i18n="reset">Сброс</span></button></div>
+      </div>
+      <div class="card">
+        <h3>📅 <span data-i18n="food_calendar">Календарь питания</span></h3>
+        <div class="date-input-wrapper">
+          <input type="date" id="nutritionDatePicker" value="">
+          <button class="btn-small" id="goToNutritionDate"><span data-i18n="go">Перейти</span></button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>🍽️ <span data-i18n="food_diary">Дневник еды</span></h3>
+        <div class="search-wrapper" style="position:relative;">
+          <input type="text" id="foodSearchInput" placeholder="Поиск продукта..." autocomplete="off">
+          <div id="autocompleteList" class="autocomplete-items" style="display:none;"></div>
+        </div>
+        <select id="mealTypeSelect">
+          <option value="breakfast" data-i18n="breakfast">Завтрак</option>
+          <option value="lunch" data-i18n="lunch">Обед</option>
+          <option value="dinner" data-i18n="dinner">Ужин</option>
+          <option value="snack" data-i18n="snack">Перекус</option>
+        </select>
+        <input type="number" id="foodWeightInput" placeholder="Граммы" value="100">
+        <button class="btn" id="addFoodEntryBtn"><span data-i18n="add">Добавить</span></button>
+        <hr style="border-color:#334155; margin:16px 0;">
+        <div id="foodLogList"></div>
+        <div style="margin-top:12px; font-weight:600;" id="caloriesSummary">0 ккал</div>
+        <div id="bjuSummary" style="font-size:14px;"></div>
+      </div>
+      <div class="card">
+        <h3>➕ <span data-i18n="new_food">Новый продукт</span></h3>
+        <input type="text" id="newFoodName" placeholder="Название">
+        <div class="grid-2"><input type="number" id="newFoodKcal" placeholder="Ккал"><input type="number" id="newFoodProtein" placeholder="Белки"><input type="number" id="newFoodFat" placeholder="Жиры"><input type="number" id="newFoodCarbs" placeholder="Углеводы"></div>
+        <button class="btn" id="saveCustomFoodBtn"><span data-i18n="save">Сохранить</span></button>
+      </div>
+    </div>
+
+    <!-- БАЗА -->
+    <div class="page" id="page-library">
+      <div class="segmented-control" id="libraryTabs">
+        <button class="segmented-btn active" data-tab="my-exercises"><span data-i18n="my_exercises">Мои упражнения</span></button>
+        <button class="segmented-btn" data-tab="plans"><span data-i18n="plans">Планы</span></button>
+        <button class="segmented-btn" data-tab="my-programs"><span data-i18n="my_programs">Мои программы</span></button>
+      </div>
+      <div id="my-exercises-panel">
+        <div style="display:flex; gap:8px; margin-bottom:16px;"><input type="text" id="newExerciseName" placeholder="Название"><button class="btn-small" id="addCustomExerciseBtn">+</button></div>
+        <div id="customExercisesList"></div>
+        <div style="font-size:12px; margin-top:8px;"><i class="fas fa-info-circle"></i> <span data-i18n="tip_exercise">Вес сохраняется после тренировки.</span></div>
+      </div>
+      <div id="plans-panel" style="display:none;">
+        <div class="card"><div class="plan-card"><h4>🏁 Fullbody</h4><div class="plan-desc">3x8-12</div><button class="btn-small plan-start" data-plan="fullbody"><span data-i18n="start">Начать</span></button><a href="#" class="plan-link" data-url="https://www.healthline.com/health/fitness/full-body-workout">ℹ️</a></div></div>
+        <div class="card"><div class="plan-card"><h4>🚀 StrongLifts 5x5</h4><div class="plan-desc">5x5</div><button class="btn-small plan-start" data-plan="stronglifts"><span data-i18n="start">Начать</span></button><a href="#" class="plan-link" data-url="https://stronglifts.com/5x5/">ℹ️</a></div></div>
+        <div class="card"><div class="plan-card"><h4>💪 Starting Strength</h4><div class="plan-desc">3x5 / 1x5</div><button class="btn-small plan-start" data-plan="startingstrength"><span data-i18n="start">Начать</span></button><a href="#" class="plan-link" data-url="https://startingstrength.com/">ℹ️</a></div></div>
+        <div class="card"><div class="plan-card"><h4>🔥 Push/Pull/Legs</h4><div class="plan-desc">4x6-8</div><button class="btn-small plan-start" data-plan="ppl"><span data-i18n="start">Начать</span></button><a href="#" class="plan-link" data-url="https://www.bodybuilding.com/content/push-pull-legs-workout-plan.html">ℹ️</a></div></div>
+        <div class="card"><div class="plan-card"><h4>🏠 Домашняя</h4><div class="plan-desc">3x10-15</div><button class="btn-small plan-start" data-plan="home"><span data-i18n="start">Начать</span></button><a href="#" class="plan-link" data-url="https://www.nerdfitness.com/blog/beginner-body-weight-workout/">ℹ️</a></div></div>
+        <div class="card"><div class="plan-card"><h4>🏋️ Wendler 5/3/1</h4><div class="plan-desc">5/3/1+</div><button class="btn-small plan-start" data-plan="wendler"><span data-i18n="start">Начать</span></button><a href="#" class="plan-link" data-url="https://www.jimwendler.com/blogs/blog">ℹ️</a></div></div>
+      </div>
+      <div id="my-programs-panel" style="display:none;">
+        <div id="programsList"></div>
+        <button class="btn" id="createProgramBtn">+ <span data-i18n="create_program">Создать программу</span></button>
+        <div id="programEditor" style="display:none; margin-top:16px;">
+          <input type="text" id="programNameInput" placeholder="Название программы">
+          <div class="weekdays" id="weekDaysSelector"></div>
+          <div style="display:flex; gap:8px;">
+            <select id="exerciseForDaySelect" style="flex:2;"></select>
+            <input type="number" id="setsInput" value="3" min="1" placeholder="Подходы">
+            <input type="number" id="repsInput" value="10" min="1" placeholder="Повтор.">
+            <button class="btn-small" id="addExerciseWithParamsBtn">+</button>
+          </div>
+          <div id="currentDayExercises"></div>
+          <button class="btn" id="saveProgramBtn"><span data-i18n="save">Сохранить</span></button>
+        </div>
+        <div id="programViewer" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- ИНСТРУМЕНТЫ -->
+    <div class="page" id="page-tools">
+      <div class="card">
+        <h3>⏱️ <span data-i18n="tabata_emom">Табата / EMOM</span></h3>
+        <div style="text-align:center; font-size:2rem;"><span id="specialTimerDisplay">00:00</span> <span id="roundDisplay"></span></div>
+        <div class="tools-buttons">
+          <button class="btn-small" id="startTabataBtn">Табата 20/10</button>
+          <button class="btn-small" id="startEmomBtn">EMOM 1 мин</button>
+          <button class="btn-small" id="stopSpecialTimerBtn"><span data-i18n="stop">Стоп</span></button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>🧮 <span data-i18n="bmi_bf">ИМТ и % жира</span></h3>
+        <input type="number" id="heightInput" placeholder="Рост (см)"><input type="number" id="weightBfInput" placeholder="Вес (кг)"><input type="number" id="neckInput" placeholder="Шея (см)"><input type="number" id="waistBfInput" placeholder="Талия (см)"><input type="number" id="hipInput" placeholder="Бёдра (см)">
+        <select id="genderSelect"><option value="male">Муж</option><option value="female">Жен</option></select>
+        <button class="btn-small" id="calcBodyFatBtn"><span data-i18n="calculate">Рассчитать</span></button>
+        <div id="bodyFatResult" style="margin-top:8px;"></div>
+      </div>
+      <div class="card">
+        <h3>🔥 <span data-i18n="bju_calc">Расчёт БЖУ</span></h3>
+        <input type="number" id="bjuAge" placeholder="Возраст">
+        <input type="number" id="bjuWeight" placeholder="Вес (кг)">
+        <input type="number" id="bjuHeight" placeholder="Рост (см)">
+        <div class="select-hint">Пол</div>
+        <select id="bjuGender"><option value="male">Муж</option><option value="female">Жен</option></select>
+        <div class="select-hint">Образ жизни</div>
+        <select id="bjuActivity"><option value="1.2">Сидячий</option><option value="1.375">Лёгкая</option><option value="1.55">Средняя</option><option value="1.725">Высокая</option><option value="1.9">Экстрим</option></select>
+        <div class="select-hint">Цель</div>
+        <select id="bjuGoal"><option value="maintain">Поддержание</option><option value="lose">Похудение</option><option value="gain">Набор</option></select>
+        <button class="btn-small" id="calcBjuBtn"><span data-i18n="calculate">Рассчитать</span></button>
+        <div id="bjuResult" style="margin-top:8px;"></div>
+      </div>
+      <div class="card">
+        <h3>🧘 Дыхание 4-7-8</h3>
+        <div class="breath-circle" id="breathCircle">4</div>
+        <div class="tools-buttons">
+          <button class="btn-small" id="startBreathBtn">Старт</button>
+          <button class="btn-small" id="stopBreathBtn">Стоп</button>
+        </div>
+        <div id="breathPhase" style="text-align:center;">Вдох</div>
+      </div>
+    </div>
+
+    <!-- ПРОФИЛЬ -->
+    <div class="page" id="page-profile">
+      <div class="card">
+        <h3>🏆 Уровень</h3>
+        <div><span id="levelDisplay">1</span> (<span id="xpDisplay">0</span>/<span id="xpNextDisplay">100</span> XP)</div>
+        <div class="level-progress"><div class="level-progress-fill" id="xpProgress" style="width:0%"></div></div>
+        <div>Стрик: <span id="streakDisplay">0</span> дн.</div>
+        <div id="achievementsContainer"></div>
+      </div>
+      <div class="card"><h3>🎯 <span data-i18n="goals">Цели</span></h3>
+        <input id="targetWeightInput" placeholder="Целевой вес (кг)" type="number" step="0.1">
+        <input id="calorieGoalInput" placeholder="Цель калорий (ккал)" type="number">
+        <button class="btn" id="saveGoalsBtn"><span data-i18n="save">Сохранить</span></button>
+        <div id="goalsDisplay" style="margin-top:12px;"></div>
+      </div>
+      <div class="card">
+        <h3>🌸 <span data-i18n="menstrual_calendar">Менструальный календарь</span></h3>
+        <div class="calendar-grid" id="menstrualCalendarProfile"></div>
+        <div style="display:flex; gap:8px;"><input type="date" id="periodStartInput"><button class="btn-small" id="setPeriodBtn"><span data-i18n="mark_start">Отметить начало</span></button></div>
+        <div id="cyclePrediction" style="margin-top:12px;"></div>
+        <div style="font-size:12px; margin-top:8px;"><i class="fas fa-info-circle"></i> <span data-i18n="tip_period">Нажмите на день для отметки.</span></div>
+      </div>
+      <div class="card">
+        <h3>📅 Тепловая карта тренировок</h3>
+        <div id="heatmapContainer" style="display:flex; flex-wrap:wrap;"></div>
+      </div>
+      <div class="card">
+        <h3>🎨 <span data-i18n="theme">Тема</span></h3>
+        <select id="themeSelect">
+          <option value="dark">🌙 Тёмная</option>
+          <option value="light">☀️ Светлая</option>
+          <option value="blue">💙 Синяя</option>
+          <option value="green">💚 Зелёная</option>
+          <option value="purple">💜 Фиолетовая</option>
+          <option value="orange">🧡 Оранжевая</option>
+        </select>
+        <div class="neon-controls">
+          <div class="neon-row">
+            <label>
+              <input type="checkbox" id="neonToggle"> <span data-i18n="neon">Неон</span>
+            </label>
+          </div>
+          <div class="neon-settings">
+            <input type="color" id="neonColor" value="#38bdf8">
+            <input type="range" id="neonIntensity" min="0" max="30" value="12" step="1">
+          </div>
+        </div>
+      </div>
+      <div class="card"><h3>⚙️ <span data-i18n="data">Данные</span></h3><button class="btn-outline" id="exportDataBtn">📤 <span data-i18n="export_csv">Экспорт CSV</span></button></div>
+    </div>
+
+    <!-- ИИ ТРЕНЕР (автономный) -->
+    <div class="page" id="page-ai">
+      <div class="card" style="height: 100%; display: flex; flex-direction: column;">
+        <h3><i class="fas fa-robot"></i> ИИ Тренер (автономный)</h3>
+        <div class="chat-container">
+          <div class="chat-messages" id="chatMessages">
+            <div class="message ai">
+              <div class="message-bubble">Привет! Я твой ИИ-тренер. Спроси меня о тренировках, питании или добавках.</div>
+            </div>
+          </div>
+          <div class="chat-input-area">
+            <input type="text" id="aiInput" placeholder="Задай вопрос...">
+            <button class="btn-small" id="aiSendBtn"><i class="fas fa-paper-plane"></i></button>
+            <button class="btn-small voice-btn" id="aiVoiceBtn"><i class="fas fa-microphone"></i></button>
+          </div>
+        </div>
+        <div style="font-size:12px; margin-top:8px; opacity:0.7;">Работает офлайн · Обновляемая база знаний</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <button class="nav-item active" data-page="workout"><i class="fas fa-dumbbell"></i><span data-i18n="nav_workout">Треня</span></button>
+    <button class="nav-item" data-page="progress"><i class="fas fa-chart-line"></i><span data-i18n="nav_progress">Прогресс</span></button>
+    <button class="nav-item" data-page="nutrition"><i class="fas fa-utensils"></i><span data-i18n="nav_nutrition">Питание</span></button>
+    <button class="nav-item" data-page="library"><i class="fas fa-book"></i><span data-i18n="nav_library">База</span></button>
+    <button class="nav-item" data-page="tools"><i class="fas fa-tools"></i><span data-i18n="nav_tools">Инстр.</span></button>
+    <button class="nav-item" data-page="ai"><i class="fas fa-robot"></i><span>ИИ</span></button>
+    <button class="nav-item" data-page="profile"><i class="fas fa-user"></i><span data-i18n="nav_profile">Профиль</span></button>
+  </div>
+</div>
+
+<script>
+  (function(){
+    "use strict";
+    
+    // Service Worker для PWA (офлайн-поддержка)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('data:application/javascript,self.addEventListener("fetch",e=>{})');
+    }
+
+    // ==================== ОНБОРДИНГ ====================
+    const onboardingOverlay = document.getElementById('onboardingOverlay');
+    const slide1 = document.getElementById('onboardingSlide1');
+    const slide2 = document.getElementById('onboardingSlide2');
+    const slide3 = document.getElementById('onboardingSlide3');
+    const skipButtons = document.querySelectorAll('[id^="skipOnboarding"]');
+    const nextBtn = document.getElementById('nextOnboarding');
+    const nextBtn2 = document.getElementById('nextOnboarding2');
+    const finishBtn = document.getElementById('finishOnboarding');
+    
+    function hideOnboarding() {
+      onboardingOverlay.style.display = 'none';
+      localStorage.setItem('fittrack_onboarding_done', 'true');
+    }
+    
+    if (!localStorage.getItem('fittrack_onboarding_done')) {
+      onboardingOverlay.style.display = 'flex';
+    } else {
+      onboardingOverlay.style.display = 'none';
+    }
+    
+    skipButtons.forEach(btn => btn.addEventListener('click', hideOnboarding));
+    nextBtn.addEventListener('click', () => { slide1.style.display = 'none'; slide2.style.display = 'block'; });
+    nextBtn2.addEventListener('click', () => { slide2.style.display = 'none'; slide3.style.display = 'block'; });
+    finishBtn.addEventListener('click', hideOnboarding);
+
+    // ==================== ПЕРЕВОДЫ И ТЕМЫ ====================
+    const translations = {
+      ru: {
+        workout:'Тренировка', start:'Старт', pause:'Пауза', reset:'Сброс', quick_workout:'Быстрая тренировка', generate:'Сгенерировать',
+        add_exercise:'Добавить упражнение', finish:'Завершить', weight:'Вес', height:'Рост', save:'Сохранить', body_measurements:'Замеры тела',
+        water:'Вода', food_calendar:'Календарь питания', go:'Перейти', food_diary:'Дневник еды', breakfast:'Завтрак', lunch:'Обед', dinner:'Ужин', snack:'Перекус',
+        add:'Добавить', new_food:'Новый продукт', my_exercises:'Мои упражнения', plans:'Планы', my_programs:'Мои программы', create_program:'Создать программу',
+        goals:'Цели', menstrual_calendar:'Менструальный календарь', mark_start:'Отметить начало', theme:'Тема', data:'Данные', export_csv:'Экспорт CSV',
+        nav_workout:'Треня', nav_progress:'Прогресс', nav_nutrition:'Питание', nav_library:'База', nav_tools:'Инстр.', nav_profile:'Профиль',
+        tip_check:'Отмечайте подходы для автоматического отдыха.', tip_exercise:'Вес сохраняется после тренировки.', tip_period:'Нажмите на день для отметки.',
+        stop:'Стоп', calculate:'Рассчитать', tabata_emom:'Табата / EMOM', bmi_bf:'ИМТ и % жира', bju_calc:'Расчёт БЖУ', neon:'Неон',
+        saved:'Сохранено!', no_exercises:'Нет упражнений'
+      },
+      en: {
+        workout:'Workout', start:'Start', pause:'Pause', reset:'Reset', quick_workout:'Quick Workout', generate:'Generate',
+        add_exercise:'Add Exercise', finish:'Finish', weight:'Weight', height:'Height', save:'Save', body_measurements:'Body Measurements',
+        water:'Water', food_calendar:'Food Calendar', go:'Go', food_diary:'Food Diary', breakfast:'Breakfast', lunch:'Lunch', dinner:'Dinner', snack:'Snack',
+        add:'Add', new_food:'New Food', my_exercises:'My Exercises', plans:'Plans', my_programs:'My Programs', create_program:'Create Program',
+        goals:'Goals', menstrual_calendar:'Menstrual Calendar', mark_start:'Mark Start', theme:'Theme', data:'Data', export_csv:'Export CSV',
+        nav_workout:'Workout', nav_progress:'Progress', nav_nutrition:'Nutrition', nav_library:'Library', nav_tools:'Tools', nav_profile:'Profile',
+        tip_check:'Check sets for auto rest.', tip_exercise:'Weight saved after workout.', tip_period:'Click day to mark.',
+        stop:'Stop', calculate:'Calculate', tabata_emom:'Tabata / EMOM', bmi_bf:'BMI & Body Fat', bju_calc:'BJU Calculator', neon:'Neon',
+        saved:'Saved!', no_exercises:'No exercises'
+      }
+    };
+    let currentLang = 'ru';
+    function t(key) { return translations[currentLang]?.[key] || key; }
+    function applyLanguage(lang) {
+      currentLang = lang;
+      document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+      document.querySelectorAll('input, select').forEach(el => { if(el.placeholder) el.placeholder = t(el.placeholder) || el.placeholder; });
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+      updateHeaderDate();
+      if (currentPage === 'profile') renderMenstrualCalendarProfile();
+    }
+    document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', ()=> applyLanguage(b.dataset.lang)));
+
+    const themeSelect = document.getElementById('themeSelect');
+    const neonToggle = document.getElementById('neonToggle');
+    const neonColor = document.getElementById('neonColor');
+    const neonIntensity = document.getElementById('neonIntensity');
+    function applyTheme(theme) {
+      document.body.className = `theme-${theme}`;
+      if(neonToggle.checked) document.body.classList.add('neon');
+      document.body.style.setProperty('--neon-color', neonColor.value);
+      document.body.style.setProperty('--neon-intensity', neonIntensity.value + 'px');
+      localStorage.setItem('fittrack_theme', theme);
+    }
+    themeSelect.addEventListener('change', e => applyTheme(e.target.value));
+    neonToggle.addEventListener('change', e => {
+      document.body.classList.toggle('neon', e.target.checked);
+      localStorage.setItem('fittrack_neon', e.target.checked);
+    });
+    neonColor.addEventListener('input', e => document.body.style.setProperty('--neon-color', e.target.value));
+    neonIntensity.addEventListener('input', e => document.body.style.setProperty('--neon-intensity', e.target.value + 'px'));
+    const savedTheme = localStorage.getItem('fittrack_theme') || 'dark';
+    themeSelect.value = savedTheme;
+    neonToggle.checked = localStorage.getItem('fittrack_neon') === 'true';
+    applyTheme(savedTheme);
+
+    // БАЗА ДАННЫХ
+    const db = new Dexie('FitTrackProDBv31');
+    db.version(31).stores({
+      workouts: '++id, date, duration, note',
+      exercises: '++id, name, custom, lastWeight, muscleGroup',
+      foodItems: '++id, name, kcal, protein, fat, carbs, custom',
+      foodLog: '++id, date, foodId, mealType, weight',
+      waterLog: '++id, date, amount',
+      weightLog: '++id, date, weight',
+      heightLog: '++id, date, height',
+      measurements: '++id, date, chest, waist, hips, biceps',
+      periodLog: '++id, date',
+      settings: 'key',
+      programs: '++id, name, days',
+      stepsLog: '++id, date, steps',
+      achievements: '++id, key',
+      userStats: 'key'
+    });
+    db.on('populate', async () => {
+      await db.foodItems.bulkAdd([
+        {name:'Куриная грудка', kcal:165, protein:31, fat:3.6, carbs:0},{name:'Рис', kcal:130, protein:2.7, fat:0.3, carbs:28},
+        {name:'Гречка', kcal:343, protein:13, fat:3.4, carbs:72},{name:'Яйцо', kcal:155, protein:13, fat:11, carbs:1.1}
+      ]);
+      await db.settings.bulkPut([{key:'calorieGoal', value:2500}, {key:'targetWeight', value:75}]);
+      await db.userStats.put({key:'xp', value:0});
+      await db.userStats.put({key:'streak', value:0});
+      await db.userStats.put({key:'lastActive', value:''});
+    });
+
+    const presetExercises = [
+      'Скручивания', 'Махи гантелями в стороны', 'Жим ногами', 'Тяга верхнего блока', 'Разгибания на трицепс',
+      'Подъём на бицепс', 'Выпады с гантелями', 'Планка', 'Гиперэкстензия', 'Жим гантелей сидя'
+    ];
+
+    let currentPage = 'workout', stopwatchInterval, stopwatchSeconds=0, isRunning=false, exercisesInWorkout=[];
+    let selectedDate = new Date().toISOString().slice(0,10);
+    let currentProgramId = null, editingProgramDays = {};
+    let restTimerInterval, restSeconds = 0, currentRestExerciseIndex = null;
+    let voiceEnabled = true;
+    let breathInterval, breathStep = 0, breathSeconds = 0;
+    let weightChart;
+
+    function updateHeaderDate() {
+      const d = new Date();
+      document.getElementById('currentDate').textContent = d.toLocaleDateString(currentLang==='ru'?'ru-RU':'en-US', {weekday:'long', day:'numeric', month:'long'});
+    }
+    updateHeaderDate();
+
+    function switchPage(pageId) {
+      currentPage = pageId;
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(`page-${pageId}`).classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      document.querySelector(`.nav-item[data-page="${pageId}"]`).classList.add('active');
+      if(pageId==='progress') { renderProgressPage(); renderWeightChart(); renderMuscleVolumes(); loadStepsLog(); }
+      if(pageId==='nutrition') { document.getElementById('nutritionDatePicker').value = selectedDate; renderNutritionPage(); }
+      if(pageId==='library') renderLibraryPage();
+      if(pageId==='profile') { loadProfile(); renderMenstrualCalendarProfile(); renderHeatmap(); updateLevelUI(); loadAchievements(); }
+      applyLanguage(currentLang);
+    }
+    document.querySelectorAll('.nav-item').forEach(i => i.addEventListener('click', ()=> switchPage(i.dataset.page)));
+
+    // СЕКУНДОМЕР
+    function updateStopwatchDisplay() {
+      const h=Math.floor(stopwatchSeconds/3600).toString().padStart(2,'0');
+      const m=Math.floor((stopwatchSeconds%3600)/60).toString().padStart(2,'0');
+      const s=(stopwatchSeconds%60).toString().padStart(2,'0');
+      document.getElementById('stopwatchDisplay').textContent=`${h}:${m}:${s}`;
+    }
+    document.getElementById('startStopBtn').addEventListener('click', ()=>{
+      if(!isRunning){ isRunning=true; stopwatchInterval=setInterval(()=>{ stopwatchSeconds++; updateStopwatchDisplay(); },1000); }
+    });
+    document.getElementById('pauseStopBtn').addEventListener('click', ()=>{ isRunning=false; clearInterval(stopwatchInterval); });
+    document.getElementById('resetStopwatchMainBtn').addEventListener('click', ()=>{ stopwatchSeconds=0; updateStopwatchDisplay(); isRunning=false; clearInterval(stopwatchInterval); });
+
+    // ОЗВУЧКА
+    function numberToWordsRu(num) {
+      if (num === 0) return 'ноль';
+      const units = ['', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
+      const teens = ['десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+      const tens = ['', '', 'двадцать', 'тридцать', 'сорок', 'пятьдесят', 'шестьдесят', 'семьдесят', 'восемьдесят', 'девяносто'];
+      if (num < 10) return units[num];
+      if (num < 20) return teens[num-10];
+      if (num < 100) {
+        const ten = Math.floor(num/10);
+        const unit = num % 10;
+        return tens[ten] + (unit ? ' ' + units[unit] : '');
+      }
+      return num.toString();
+    }
+    function humanReadableNumber(num) {
+      if (!Number.isInteger(num) && num % 1 !== 0) {
+        const whole = Math.floor(num);
+        const frac = Math.round((num - whole) * 10);
+        if (frac === 5) return numberToWordsRu(whole) + ' с половиной';
+      }
+      return numberToWordsRu(num);
+    }
+    function speak(text, isNumber = false) {
+      if (!voiceEnabled || !window.speechSynthesis) return;
+      let phrase = text;
+      if (isNumber && currentLang === 'ru') phrase = humanReadableNumber(parseFloat(text));
+      const u = new SpeechSynthesisUtterance(phrase);
+      u.lang = currentLang==='ru'?'ru-RU':'en-US';
+      window.speechSynthesis.speak(u);
+    }
+    document.getElementById('voiceToggleBtn').addEventListener('click', function(){
+      voiceEnabled = !voiceEnabled;
+      this.innerHTML = voiceEnabled ? '<i class="fas fa-volume-up"></i> Озвучка вкл' : '<i class="fas fa-volume-mute"></i> Озвучка выкл';
+    });
+    // ТАЙМЕР ОТДЫХА
+    function startRestTimer(exIndex, seconds = 60) {
+      clearInterval(restTimerInterval);
+      currentRestExerciseIndex = exIndex;
+      restSeconds = seconds;
+      const displayDiv = document.createElement('div'); displayDiv.id = 'restTimerDisplay'; displayDiv.className = 'rest-timer';
+      const container = document.querySelector(`.delete-exercise-btn[data-index="${exIndex}"]`).closest('.card');
+      const old = document.getElementById('restTimerDisplay'); if(old) old.remove();
+      container.appendChild(displayDiv);
+      restTimerInterval = setInterval(() => {
+        restSeconds--;
+        displayDiv.textContent = `Отдых: ${restSeconds}с`;
+        if (restSeconds === 5 || restSeconds === 3 || restSeconds === 1) speak(restSeconds.toString(), true);
+        if(restSeconds <= 0) { clearInterval(restTimerInterval); displayDiv.remove(); speak('Подход'); }
+      }, 1000);
+      speak('Отдых ' + seconds + ' секунд');
+    }
+
+    function renderWorkoutExercises() {
+      let html='';
+      exercisesInWorkout.forEach((ex, idx) => {
+        html+=`<div class="card"><div class="card-header"><span>${ex.name}</span><button class="icon-btn delete-exercise-btn" data-index="${idx}"><i class="fas fa-trash"></i></button></div>`;
+        html+=`<table class="set-table"><tr><th>#</th><th>Вес</th><th>Повт.</th><th>✔️</th></tr>`;
+        ex.sets.forEach((set, sIdx) => {
+          html+=`<tr><td>${sIdx+1}</td><td><input type="number" value="${set.weight}" data-ex="${idx}" data-set="${sIdx}" data-field="weight" style="width:70px"></td>`;
+          html+=`<td><input type="number" value="${set.reps}" data-ex="${idx}" data-set="${sIdx}" data-field="reps" style="width:70px"></td>`;
+          html+=`<td><input type="checkbox" ${set.done?'checked':''} data-ex="${idx}" data-set="${sIdx}" data-field="done"></td></tr>`;
+        });
+        html+=`</table><button class="btn-small add-set-btn" data-index="${idx}">+ Подход</button>`;
+        html+=`<button class="btn-small rest-timer-btn" data-index="${idx}" style="margin-left:8px;"><i class="fas fa-clock"></i> Отдых 60с</button></div>`;
+      });
+      document.getElementById('exerciseListContainer').innerHTML = html;
+    }
+
+    document.getElementById('exerciseListContainer').addEventListener('click', (e) => {
+      const addBtn = e.target.closest('.add-set-btn');
+      if (addBtn) {
+        const idx = addBtn.dataset.index;
+        exercisesInWorkout[idx].sets.push({weight: exercisesInWorkout[idx].sets.slice(-1)[0]?.weight || 0, reps: 10, done: false});
+        renderWorkoutExercises(); return;
+      }
+      const delBtn = e.target.closest('.delete-exercise-btn');
+      if (delBtn) { const idx = delBtn.dataset.index; exercisesInWorkout.splice(idx, 1); renderWorkoutExercises(); return; }
+      const restBtn = e.target.closest('.rest-timer-btn');
+      if (restBtn) { const idx = restBtn.dataset.index; startRestTimer(idx, 60); return; }
+    });
+    document.getElementById('exerciseListContainer').addEventListener('change', (e) => {
+      const input = e.target;
+      if (!input.dataset.field) return;
+      const ex = input.dataset.ex, set = input.dataset.set, field = input.dataset.field;
+      if (field === 'done') {
+        exercisesInWorkout[ex].sets[set].done = input.checked;
+        if (input.checked) { startRestTimer(ex, 60); speak('Подход завершён'); }
+      } else {
+        exercisesInWorkout[ex].sets[set][field] = Number(input.value);
+      }
+    });
+
+    async function addExerciseToWorkout(name) {
+      const ex = await db.exercises.where('name').equals(name).first();
+      const lastWeight = ex?.lastWeight || 0;
+      exercisesInWorkout.push({name, sets:[{weight:lastWeight, reps:10, done:false}]});
+      renderWorkoutExercises();
+    }
+
+    document.getElementById('addExerciseBtn').addEventListener('click', async ()=>{
+      const name = prompt(t('add_exercise')); if(!name) return;
+      await addExerciseToWorkout(name);
+    });
+
+    document.getElementById('quickWorkoutBtn').addEventListener('click', async ()=>{
+      const muscle = prompt('Группа мышц: full, upper, lower, core', 'full'); if (muscle === null) return;
+      const volume = prompt('Объём: short (5), medium (7), long (9)', 'medium'); if (volume === null) return;
+      let count = volume==='short'?5: volume==='long'?9:7;
+      const allEx = await db.exercises.toArray();
+      let pool = allEx.map(e=>e.name);
+      pool = [...new Set([...pool, ...presetExercises])];
+      if(muscle==='upper') pool = pool.filter(n=>/жим|тяга|бицепс|трицепс|плечи|махи/i.test(n));
+      else if(muscle==='lower') pool = pool.filter(n=>/присед|выпад|нога|ягодиц|жим ногами/i.test(n));
+      else if(muscle==='core') pool = pool.filter(n=>/пресс|планка|скруч|гипер/i.test(n));
+      if(pool.length===0) pool = [...presetExercises];
+      exercisesInWorkout = [];
+      for(let i=0;i<count;i++) await addExerciseToWorkout(pool[Math.floor(Math.random()*pool.length)]);
+    });
+
+    // СИСТЕМА XP
+    async function addXP(amount) {
+      let xp = (await db.userStats.get('xp'))?.value || 0;
+      xp += amount;
+      await db.userStats.put({key:'xp', value:xp});
+      updateLevelUI();
+      checkAchievements();
+    }
+    function getLevel(xp) { return Math.floor(xp / 100) + 1; }
+    function getXPForNextLevel(xp) { return (getLevel(xp) * 100); }
+    async function updateLevelUI() {
+      const xp = (await db.userStats.get('xp'))?.value || 0;
+      const lvl = getLevel(xp);
+      const next = getXPForNextLevel(xp);
+      document.getElementById('levelDisplay').textContent = lvl;
+      document.getElementById('xpDisplay').textContent = xp;
+      document.getElementById('xpNextDisplay').textContent = next;
+      document.getElementById('xpProgress').style.width = `${(xp % 100)}%`;
+    }
+    async function updateStreak() {
+      const last = (await db.userStats.get('lastActive'))?.value || '';
+      const today = new Date().toISOString().slice(0,10);
+      let streak = (await db.userStats.get('streak'))?.value || 0;
+      if (last === today) return;
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+      if (last === yesterday) streak++; else streak = 1;
+      await db.userStats.put({key:'streak', value:streak});
+      await db.userStats.put({key:'lastActive', value:today});
+      document.getElementById('streakDisplay').textContent = streak;
+    }
+    async function checkAchievements() {
+      const xp = (await db.userStats.get('xp'))?.value || 0;
+      const lvl = getLevel(xp);
+      const achieved = await db.achievements.toArray();
+      const keys = achieved.map(a=>a.key);
+      if (lvl >= 5 && !keys.includes('lvl5')) { await db.achievements.add({key:'lvl5'}); confetti(); alert('🏆 Достижение: 5 уровень!'); }
+      const workouts = await db.workouts.count();
+      if (workouts >= 10 && !keys.includes('workout10')) { await db.achievements.add({key:'workout10'}); confetti(); alert('🏆 10 тренировок!'); }
+      loadAchievements();
+    }
+    async function loadAchievements() {
+      const ach = await db.achievements.toArray();
+      const cont = document.getElementById('achievementsContainer');
+      cont.innerHTML = ach.map(a=>`<span class="achievement-badge">🏅 ${a.key}</span>`).join('');
+    }
+
+    document.getElementById('finishWorkoutBtn').addEventListener('click', async ()=>{
+      if(!exercisesInWorkout.length) return alert(t('no_exercises'));
+      for(let ex of exercisesInWorkout) {
+        const weights = ex.sets.map(s=>s.weight).filter(w=>w>0);
+        if(weights.length){
+          const avg = weights.reduce((a,b)=>a+b,0)/weights.length;
+          const dbEx = await db.exercises.where('name').equals(ex.name).first();
+          if(dbEx) await db.exercises.update(dbEx.id, {lastWeight: Math.round(avg)});
+          else await db.exercises.add({name:ex.name, custom:true, lastWeight:Math.round(avg)});
+        }
+      }
+      const note = document.getElementById('workoutNoteInput').value;
+      await db.workouts.add({date: selectedDate, duration: stopwatchSeconds, exercises: JSON.parse(JSON.stringify(exercisesInWorkout)), note});
+      await addXP(20); await updateStreak();
+      alert(t('saved')); exercisesInWorkout=[]; renderWorkoutExercises();
+    });
+
+    // ПРОГРЕСС
+    async function renderProgressPage() { await loadWeightLogs(); await loadHeightLogs(); await loadMeasurementsLogs(); }
+    async function loadWeightLogs() {
+      const logs = await db.weightLog.orderBy('date').reverse().toArray();
+      let html = logs.map(l=>`<div class="log-item"><span>${l.date} — ${l.weight} кг</span><i class="fas fa-trash-alt delete-btn" data-id="${l.id}" data-type="weight"></i></div>`).join('');
+      document.getElementById('weightLogList').innerHTML = html || '<p>Нет записей</p>';
+      document.querySelectorAll('[data-type="weight"]').forEach(b=>b.addEventListener('click', async e=>{ await db.weightLog.delete(+e.target.dataset.id); loadWeightLogs(); renderWeightChart(); }));
+    }
+    async function loadHeightLogs() {
+      const logs = await db.heightLog.orderBy('date').reverse().toArray();
+      let html = logs.map(l=>`<div class="log-item"><span>${l.date} — ${l.height} см</span><i class="fas fa-trash-alt delete-btn" data-id="${l.id}" data-type="height"></i></div>`).join('');
+      document.getElementById('heightLogList').innerHTML = html || '<p>Нет записей</p>';
+      document.querySelectorAll('[data-type="height"]').forEach(b=>b.addEventListener('click', async e=>{ await db.heightLog.delete(+e.target.dataset.id); loadHeightLogs(); }));
+    }
+    async function loadMeasurementsLogs() {
+      const logs = await db.measurements.orderBy('date').reverse().toArray();
+      let html = logs.map(l=>`<div class="log-item"><span>${l.date} — Г:${l.chest} Т:${l.waist} Б:${l.hips} Биц:${l.biceps}</span><i class="fas fa-trash-alt delete-btn" data-id="${l.id}" data-type="meas"></i></div>`).join('');
+      document.getElementById('measurementsLogList').innerHTML = html || '<p>Нет записей</p>';
+      document.querySelectorAll('[data-type="meas"]').forEach(b=>b.addEventListener('click', async e=>{ await db.measurements.delete(+e.target.dataset.id); loadMeasurementsLogs(); }));
+    }
+    document.getElementById('saveWeightBtn').addEventListener('click', async ()=>{
+      const w = +document.getElementById('newWeightInput').value; if(w) { await db.weightLog.add({date:selectedDate, weight:w}); loadWeightLogs(); renderWeightChart(); updateWaterGoal(); }
+    });
+    document.getElementById('saveHeightBtn').addEventListener('click', async ()=>{
+      const h = +document.getElementById('newHeightInput').value; if(h) { await db.heightLog.add({date:selectedDate, height:h}); loadHeightLogs(); }
+    });
+    document.getElementById('saveMeasurementsBtn').addEventListener('click', async ()=>{
+      const chest=+document.getElementById('chestInput').value, waist=+document.getElementById('waistInput').value, hips=+document.getElementById('hipsInput').value, biceps=+document.getElementById('bicepsInput').value;
+      if(chest&&waist&&hips&&biceps) { await db.measurements.add({date:selectedDate, chest, waist, hips, biceps}); loadMeasurementsLogs(); }
+    });
+
+    async function renderWeightChart() {
+      const logs = await db.weightLog.orderBy('date').toArray();
+      const ctx = document.getElementById('weightChart').getContext('2d');
+      if (weightChart) weightChart.destroy();
+      weightChart = new Chart(ctx, { type:'line', data:{ labels: logs.map(l=>l.date), datasets:[{ label:'Вес (кг)', data: logs.map(l=>l.weight), borderColor:'#38bdf8' }] } });
+    }
+    async function renderMuscleVolumes() {
+      const workouts = await db.workouts.toArray();
+      const volumes = {};
+      workouts.forEach(w => {
+        if (w.exercises) w.exercises.forEach(ex => {
+          const group = ex.muscleGroup || 'Другое';
+          const vol = ex.sets.reduce((s,set)=> s + (set.weight * set.reps), 0);
+          volumes[group] = (volumes[group] || 0) + vol;
+        });
+      });
+      let html = '';
+      for (let g in volumes) html += `<div>${g}: ${volumes[g]} кг</div><div class="muscle-volume-bar"><div class="muscle-volume-fill" style="width:${Math.min(100, volumes[g]/100)}%"></div></div>`;
+      document.getElementById('muscleVolumeContainer').innerHTML = html || 'Нет данных';
+    }
+
+    // ШАГИ
+    async function loadStepsLog() {
+      const logs = await db.stepsLog.orderBy('date').reverse().limit(7).toArray();
+      const todayLog = logs.find(l=>l.date===selectedDate);
+      document.getElementById('stepsInput').value = todayLog?.steps || '';
+      const goal = 10000;
+      const progress = todayLog ? Math.min(100, (todayLog.steps/goal)*100) : 0;
+      document.getElementById('stepsProgress').style.width = progress + '%';
+      let html = logs.map(l=>`<div>${l.date}: ${l.steps} шагов</div>`).join('');
+      document.getElementById('stepsLogList').innerHTML = html;
+    }
+    document.getElementById('saveStepsBtn').addEventListener('click', async ()=>{
+      const steps = +document.getElementById('stepsInput').value;
+      if (steps) { await db.stepsLog.put({date:selectedDate, steps}); loadStepsLog(); if (steps >= 10000) { addXP(10); checkAchievements(); } }
+    });
+
+    // ТЕПЛОВАЯ КАРТА
+    async function renderHeatmap() {
+      const workouts = await db.workouts.toArray();
+      const counts = {};
+      workouts.forEach(w => counts[w.date] = (counts[w.date]||0)+1);
+      const cont = document.getElementById('heatmapContainer');
+      cont.innerHTML = '';
+      for (let i=0; i<90; i++) {
+        const d = new Date(Date.now() - i*86400000).toISOString().slice(0,10);
+        const val = counts[d] || 0;
+        const cell = document.createElement('div'); cell.className = 'heatmap-cell';
+        cell.style.backgroundColor = val > 2 ? '#38bdf8' : val > 0 ? '#1e3a8a' : '#1e293b';
+        cell.title = `${d}: ${val} тр.`;
+        cont.appendChild(cell);
+      }
+    }
+
+    // ДЫХАНИЕ
+    function breathStepFn() {
+      const phases = [4,7,8]; const names = ['Вдох','Задержка','Выдох'];
+      if (breathStep >= 3) breathStep = 0;
+      const sec = phases[breathStep];
+      document.getElementById('breathCircle').textContent = sec;
+      document.getElementById('breathPhase').textContent = names[breathStep];
+      speak(names[breathStep]);
+      breathSeconds = sec;
+      breathInterval = setInterval(() => {
+        breathSeconds--;
+        document.getElementById('breathCircle').textContent = breathSeconds;
+        if (breathSeconds === 3 || breathSeconds === 2 || breathSeconds === 1) speak(breathSeconds.toString(), true);
+        if (breathSeconds <= 0) { clearInterval(breathInterval); breathStep++; breathStepFn(); }
+      }, 1000);
+    }
+    document.getElementById('startBreathBtn').addEventListener('click', ()=>{ clearInterval(breathInterval); breathStep=0; breathStepFn(); });
+    document.getElementById('stopBreathBtn').addEventListener('click', ()=>{ clearInterval(breathInterval); });
+
+    // ПИТАНИЕ
+    async function updateWaterGoal() {
+      const lastWeight = (await db.weightLog.orderBy('date').last())?.weight || 70;
+      const goal = Math.round(lastWeight * 30);
+      const logs = await db.waterLog.where('date').equals(selectedDate).toArray();
+      const total = logs.reduce((s,l)=>s+l.amount,0);
+      document.getElementById('waterDisplay').textContent = `${total} / ${goal} мл`;
+      document.getElementById('waterFill').style.width = `${Math.min(100, (total/goal)*100)}%`;
+    }
+    async function renderNutritionPage() { await loadWater(); await loadFoodLog(); updateWaterGoal(); }
+    async function loadWater() {
+      const logs = await db.waterLog.where('date').equals(selectedDate).toArray();
+      const lastWeight = (await db.weightLog.orderBy('date').last())?.weight || 70;
+      const goal = Math.round(lastWeight * 30);
+      const total = logs.reduce((s,l)=>s+l.amount,0);
+      document.getElementById('waterDisplay').textContent = `${total} / ${goal} мл`;
+      document.getElementById('waterFill').style.width = `${Math.min(100, (total/goal)*100)}%`;
+    }
+    document.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click', async ()=>{
+      await db.waterLog.add({date:selectedDate, amount:+b.dataset.water}); loadWater(); addXP(2);
+    }));
+    document.getElementById('resetWaterBtn').addEventListener('click', async ()=>{ await db.waterLog.where('date').equals(selectedDate).delete(); loadWater(); });
+    document.getElementById('goToNutritionDate').addEventListener('click', ()=>{
+      const d = document.getElementById('nutritionDatePicker').value; if(d) { selectedDate = d; renderNutritionPage(); }
+    });
+    async function loadFoodLog() {
+      const logs = await db.foodLog.where('date').equals(selectedDate).toArray();
+      const foods = await db.foodItems.toArray();
+      let kcal=0, p=0, f=0, c=0, html='';
+      for(let l of logs) {
+        const food = foods.find(x=>x.id===l.foodId); if(!food) continue;
+        const k = Math.round(food.kcal * l.weight/100); kcal+=k; p+=food.protein*l.weight/100; f+=food.fat*l.weight/100; c+=food.carbs*l.weight/100;
+        html+=`<div class="food-item"><div>${food.name} (${l.weight}г) ${l.mealType}</div><div>${k} ккал <i class="fas fa-trash-alt delete-btn" data-log-id="${l.id}"></i></div></div>`;
+      }
+      document.getElementById('foodLogList').innerHTML = html || '<p>Нет записей</p>';
+      document.getElementById('caloriesSummary').textContent = `${kcal} ккал`;
+      document.getElementById('bjuSummary').innerHTML = `Б: ${p.toFixed(1)}г, Ж: ${f.toFixed(1)}г, У: ${c.toFixed(1)}г`;
+      document.querySelectorAll('.delete-btn').forEach(b=>b.addEventListener('click', async e=>{ await db.foodLog.delete(+e.target.dataset.logId); loadFoodLog(); }));
+    }
+    const foodSearch = document.getElementById('foodSearchInput');
+    const autocompleteDiv = document.getElementById('autocompleteList');
+    let allFoods = [];
+    async function loadFoodsForAutocomplete() { allFoods = await db.foodItems.toArray(); }
+    foodSearch.addEventListener('input', async ()=>{
+      if(!allFoods.length) await loadFoodsForAutocomplete();
+      const q = foodSearch.value.toLowerCase();
+      const filtered = allFoods.filter(f=>f.name.toLowerCase().includes(q)).slice(0,8);
+      if(!filtered.length) { autocompleteDiv.style.display='none'; return; }
+      autocompleteDiv.innerHTML = filtered.map(f=>`<div class="autocomplete-item" data-name="${f.name}">${f.name}</div>`).join('');
+      autocompleteDiv.style.display='block';
+      document.querySelectorAll('.autocomplete-item').forEach(el=>el.addEventListener('click', ()=>{
+        foodSearch.value = el.dataset.name; autocompleteDiv.style.display='none';
+      }));
+    });
+    document.addEventListener('click', e=>{ if(!foodSearch.contains(e.target) && !autocompleteDiv.contains(e.target)) autocompleteDiv.style.display='none'; });
+    document.getElementById('addFoodEntryBtn').addEventListener('click', async ()=>{
+      const name = foodSearch.value.trim();
+      const weight = +document.getElementById('foodWeightInput').value;
+      const meal = document.getElementById('mealTypeSelect').value;
+      if(!name||!weight) return;
+      let food = await db.foodItems.where('name').equals(name).first();
+      if(!food){
+        const similar = allFoods.find(f=>f.name.toLowerCase().includes(name.toLowerCase()));
+        if(similar && confirm(`Использовать "${similar.name}"?`)) food = similar;
+        else { const kcal = prompt('Ккал на 100г:'); if(!kcal) return; const id = await db.foodItems.add({name, kcal:+kcal, protein:0,fat:0,carbs:0,custom:true}); food={id}; }
+      }
+      await db.foodLog.add({date:selectedDate, foodId:food.id, mealType:meal, weight});
+      loadFoodLog(); foodSearch.value=''; autocompleteDiv.style.display='none'; addXP(5);
+    });
+    document.getElementById('saveCustomFoodBtn').addEventListener('click', async ()=>{
+      const name=document.getElementById('newFoodName').value, kcal=+document.getElementById('newFoodKcal').value;
+      if(name&&kcal) await db.foodItems.add({name, kcal, protein:+document.getElementById('newFoodProtein').value||0, fat:+document.getElementById('newFoodFat').value||0, carbs:+document.getElementById('newFoodCarbs').value||0, custom:true});
+    });
+
+    // БИБЛИОТЕКА
+    async function renderLibraryPage() {
+      const tabs = document.querySelectorAll('#libraryTabs .segmented-btn');
+      tabs.forEach(t => t.addEventListener('click', ()=>{
+        tabs.forEach(b=>b.classList.remove('active')); t.classList.add('active');
+        ['my-exercises','plans','my-programs'].forEach(id=>document.getElementById(id+'-panel').style.display='none');
+        document.getElementById(t.dataset.tab+'-panel').style.display='block';
+        if(t.dataset.tab==='my-exercises') loadCustomExercises();
+        if(t.dataset.tab==='my-programs') loadProgramsList();
+      }));
+      document.querySelector('[data-tab="my-exercises"]').click();
+    }
+    async function loadCustomExercises() {
+      const exs = await db.exercises.toArray();
+      let html = exs.map(e=>`<div class="ex-item"><span>${e.name} ${e.lastWeight?`(посл. ${e.lastWeight} кг)` : ''}</span>
+        <div style="margin-left:auto;">${e.custom?`<i class="fas fa-edit" onclick="editExercise(${e.id},'${e.name}')"></i><i class="fas fa-trash-alt" onclick="deleteExercise(${e.id})"></i>`:''}</div></div>`).join('');
+      document.getElementById('customExercisesList').innerHTML = html || '<p>Нет упражнений</p>';
+    }
+    window.editExercise = async (id,old)=>{ const n=prompt('Название',old); if(n) await db.exercises.update(id,{name:n}); loadCustomExercises(); };
+    window.deleteExercise = async (id)=>{ await db.exercises.delete(id); loadCustomExercises(); };
+    document.getElementById('addCustomExerciseBtn').addEventListener('click', async ()=>{
+      const n=document.getElementById('newExerciseName').value; if(n){ await db.exercises.add({name:n,custom:true,lastWeight:0}); loadCustomExercises(); }
+    });
+    document.querySelectorAll('.plan-start').forEach(b=>b.addEventListener('click', ()=>{
+      const plan = b.dataset.plan;
+      let exs = [];
+      if(plan==='fullbody') exs = ['Приседания','Жим лежа','Тяга штанги','Жим над головой','Подтягивания'];
+      else if(plan==='stronglifts') exs = ['Приседания','Жим лежа','Тяга штанги'];
+      else if(plan==='startingstrength') exs = ['Приседания','Жим лежа','Становая тяга'];
+      else if(plan==='ppl') exs = ['Жим лежа','Тяга штанги','Приседания'];
+      else if(plan==='wendler') exs = ['Приседания','Жим лежа','Становая тяга','Жим над головой'];
+      else exs = ['Отжимания','Приседания','Выпады','Планка'];
+      exercisesInWorkout = exs.map(n=>({name:n, sets:[{weight:0,reps:10,done:false}]}));
+      renderWorkoutExercises(); switchPage('workout');
+    }));
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('.plan-link');
+      if (link) { e.preventDefault(); const url = link.dataset.url; if (url) window.open(url, '_blank'); }
+    });
+    async function loadProgramsList() {
+      const progs = await db.programs.toArray();
+      let html = progs.map(p=>`<div class="card" style="display:flex; justify-content:space-between;"><span class="program-name" onclick="viewProgram(${p.id})">${p.name}</span>
+        <div><button class="btn-small" onclick="editProgram(${p.id})">Ред.</button><button class="btn-small" onclick="startProgram(${p.id})">Старт</button><i class="fas fa-trash-alt" onclick="deleteProgram(${p.id})"></i></div></div>`).join('');
+      document.getElementById('programsList').innerHTML = html;
+    }
+    window.deleteProgram = async (id)=>{ await db.programs.delete(id); loadProgramsList(); };
+    window.startProgram = async (id)=>{
+      const p = await db.programs.get(id);
+      const today = new Date().toLocaleDateString('en-US',{weekday:'short'}).toLowerCase();
+      const dayPlan = p.days?.[today] || [];
+      exercisesInWorkout = dayPlan.map(e=>({name:e.name, sets: Array(e.targetSets).fill({weight:0, reps:e.targetReps, done:false})}));
+      renderWorkoutExercises(); switchPage('workout');
+    };
+    window.viewProgram = async (id) => {
+      const p = await db.programs.get(id);
+      let html = `<h4>${p.name}</h4>`;
+      const days = ['mon','tue','wed','thu','fri','sat','sun'];
+      const names = currentLang==='ru'?['Пн','Вт','Ср','Чт','Пт','Сб','Вс']:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      days.forEach((d,i)=>{ if(p.days?.[d]){ html+=`<div><strong>${names[i]}:</strong> `; p.days[d].forEach(e=>html+=`${e.name} (${e.targetSets}x${e.targetReps}) `); html+='</div>'; }});
+      document.getElementById('programViewer').innerHTML = html;
+      document.getElementById('programViewer').style.display='block';
+      document.getElementById('programEditor').style.display='none';
+    };
+    window.editProgram = async (id) => {
+      currentProgramId = id; const p = await db.programs.get(id);
+      document.getElementById('programNameInput').value = p.name;
+      editingProgramDays = p.days || {};
+      renderWeekDays();
+      document.getElementById('programEditor').style.display='block';
+      document.getElementById('programViewer').style.display='none';
+    };
+    document.getElementById('createProgramBtn').addEventListener('click', ()=>{
+      currentProgramId=null; editingProgramDays={};
+      document.getElementById('programNameInput').value='';
+      renderWeekDays();
+      document.getElementById('programEditor').style.display='block';
+      document.getElementById('programViewer').style.display='none';
+    });
+    function renderWeekDays() {
+      const days = ['mon','tue','wed','thu','fri','sat','sun'];
+      const names = currentLang==='ru'?['Пн','Вт','Ср','Чт','Пт','Сб','Вс']:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      let html = days.map((d,i)=>`<div class="weekday ${editingProgramDays[d]?.length?'active':''}" data-day="${d}">${names[i]}</div>`).join('');
+      document.getElementById('weekDaysSelector').innerHTML = html;
+      document.querySelectorAll('.weekday').forEach(el=>el.addEventListener('click', e=> selectDay(e.target.dataset.day)));
+    }
+    async function selectDay(day) {
+      document.querySelectorAll('.weekday').forEach(el=>el.classList.remove('active'));
+      document.querySelector(`[data-day="${day}"]`).classList.add('active');
+      const exs = await db.exercises.toArray();
+      document.getElementById('exerciseForDaySelect').innerHTML = exs.map(e=>`<option value="${e.name}">${e.name}</option>`).join('');
+      window.currentDay = day;
+      renderCurrentDayExercises(day);
+    }
+    function renderCurrentDayExercises(day) {
+      const exList = editingProgramDays[day] || [];
+      let html = exList.map((ex,i)=>`<div class="ex-item"><span>${ex.name} (${ex.targetSets}x${ex.targetReps})</span><i class="fas fa-trash-alt" onclick="removeExFromDay('${day}',${i})"></i></div>`).join('');
+      document.getElementById('currentDayExercises').innerHTML = html || '<p>Нет упражнений</p>';
+    }
+    window.removeExFromDay = (day, idx) => { editingProgramDays[day].splice(idx,1); if(!editingProgramDays[day].length) delete editingProgramDays[day]; renderCurrentDayExercises(day); };
+    document.getElementById('addExerciseWithParamsBtn').addEventListener('click', ()=>{
+      const day = window.currentDay; if(!day) return alert('Выберите день');
+      const name = document.getElementById('exerciseForDaySelect').value;
+      const sets = +document.getElementById('setsInput').value, reps = +document.getElementById('repsInput').value;
+      if(!name||sets<1||reps<1) return;
+      if(!editingProgramDays[day]) editingProgramDays[day]=[];
+      editingProgramDays[day].push({name, targetSets:sets, targetReps:reps});
+      renderCurrentDayExercises(day);
+    });
+    document.getElementById('saveProgramBtn').addEventListener('click', async ()=>{
+      const name = document.getElementById('programNameInput').value; if(!name) return;
+      if(currentProgramId) await db.programs.update(currentProgramId, {name, days:editingProgramDays});
+      else await db.programs.add({name, days:editingProgramDays});
+      document.getElementById('programEditor').style.display='none'; loadProgramsList();
+    });
+
+    // ИНСТРУМЕНТЫ
+    let specialTimerInterval, specialSeconds=0, specialRound=0, specialMode=null;
+    function stopSpecialTimer() {
+      clearInterval(specialTimerInterval); specialMode=null; specialSeconds=0; specialRound=0;
+      document.getElementById('specialTimerDisplay').textContent='00:00'; document.getElementById('roundDisplay').textContent='';
+    }
+    document.getElementById('stopSpecialTimerBtn').addEventListener('click', stopSpecialTimer);
+    document.getElementById('startTabataBtn').addEventListener('click', ()=>{
+      stopSpecialTimer(); specialMode='work'; specialSeconds=20; specialRound=1;
+      document.getElementById('roundDisplay').textContent = `Раунд ${specialRound}/8`;
+      specialTimerInterval = setInterval(()=>{
+        specialSeconds--; document.getElementById('specialTimerDisplay').textContent = `00:${specialSeconds.toString().padStart(2,'0')}`;
+        if(specialSeconds<=0){
+          if(specialMode==='work'){ specialMode='rest'; specialSeconds=10; document.getElementById('roundDisplay').textContent='Отдых'; }
+          else { specialRound++; if(specialRound>8){ stopSpecialTimer(); return; } specialMode='work'; specialSeconds=20; document.getElementById('roundDisplay').textContent=`Раунд ${specialRound}/8`; }
+        }
+      },1000);
+    });
+    document.getElementById('startEmomBtn').addEventListener('click', ()=>{
+      stopSpecialTimer(); specialMode='emom'; specialSeconds=60; specialRound=1;
+      document.getElementById('roundDisplay').textContent = `EMOM ${specialRound}`;
+      specialTimerInterval = setInterval(()=>{
+        specialSeconds--; document.getElementById('specialTimerDisplay').textContent = `00:${specialSeconds.toString().padStart(2,'0')}`;
+        if(specialSeconds<=0){ specialRound++; specialSeconds=60; document.getElementById('roundDisplay').textContent=`EMOM ${specialRound}`; }
+      },1000);
+    });
+    document.getElementById('calcBodyFatBtn').addEventListener('click', ()=>{
+      const h=+document.getElementById('heightInput').value, w=+document.getElementById('weightBfInput').value, neck=+document.getElementById('neckInput').value, waist=+document.getElementById('waistBfInput').value, hip=+document.getElementById('hipInput').value;
+      const gender=document.getElementById('genderSelect').value;
+      let bf = gender==='male' ? 86.010*Math.log10(waist-neck)-70.041*Math.log10(h)+36.76 : 163.205*Math.log10(waist+hip-neck)-97.684*Math.log10(h)-78.387;
+      document.getElementById('bodyFatResult').innerHTML = `ИМТ: ${(w/(h/100)**2).toFixed(1)}, Жир: ${bf.toFixed(1)}%`;
+    });
+    document.getElementById('calcBjuBtn').addEventListener('click', ()=>{
+      const age=+document.getElementById('bjuAge').value, w=+document.getElementById('bjuWeight').value, h=+document.getElementById('bjuHeight').value;
+      const gender=document.getElementById('bjuGender').value, act=+document.getElementById('bjuActivity').value, goal=document.getElementById('bjuGoal').value;
+      if(!age||!w||!h) return;
+      let bmr = gender==='male' ? 88.36+13.4*w+4.8*h-5.7*age : 447.6+9.2*w+3.1*h-4.3*age;
+      let tdee = bmr*act;
+      if(goal==='lose') tdee-=500; else if(goal==='gain') tdee+=300;
+      const prot = w*1.8, fat = (tdee*0.25)/9, carb = (tdee - prot*4 - fat*9)/4;
+      document.getElementById('bjuResult').innerHTML = `Калории: ${Math.round(tdee)} ккал<br>Б: ${Math.round(prot)}г, Ж: ${Math.round(fat)}г, У: ${Math.round(carb)}г`;
+    });
+
+    // ПРОФИЛЬ
+    async function loadProfile() {
+      const target = (await db.settings.get('targetWeight'))?.value || '';
+      const cal = (await db.settings.get('calorieGoal'))?.value || '';
+      document.getElementById('targetWeightInput').value = target;
+      document.getElementById('calorieGoalInput').value = cal;
+      document.getElementById('goalsDisplay').innerHTML = `🎯 Целевой вес: ${target} кг<br>🔥 Цель калорий: ${cal} ккал`;
+    }
+    document.getElementById('saveGoalsBtn').addEventListener('click', async ()=>{
+      const tw = document.getElementById('targetWeightInput').value;
+      const cg = document.getElementById('calorieGoalInput').value;
+      if(tw) await db.settings.put({key:'targetWeight', value:tw});
+      if(cg) await db.settings.put({key:'calorieGoal', value:cg});
+      loadProfile();
+    });
+    async function renderMenstrualCalendarProfile() {
+      const today = new Date(); const y=today.getFullYear(), m=today.getMonth();
+      const firstDay = new Date(y,m,1).getDay() || 7;
+      const days = new Date(y,m+1,0).getDate();
+      const periodDays = (await db.periodLog.toArray()).map(l=>l.date);
+      let html = '';
+      for(let i=1;i<firstDay;i++) html+='<div></div>';
+      for(let d=1;d<=days;d++){
+        const date = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        const cls = `calendar-day${date===selectedDate?' today':''}${periodDays.includes(date)?' period':''}${date===document.getElementById('periodStartInput').value?' selected':''}`;
+        html+=`<div class="${cls}" data-date="${date}">${d}</div>`;
+      }
+      document.getElementById('menstrualCalendarProfile').innerHTML = html;
+      document.querySelectorAll('#menstrualCalendarProfile .calendar-day').forEach(el=>el.addEventListener('click', async e=>{
+        const date = e.currentTarget.dataset.date;
+        document.getElementById('periodStartInput').value = date;
+        const exists = await db.periodLog.where('date').equals(date).count();
+        if(exists) await db.periodLog.where('date').equals(date).delete();
+        else await db.periodLog.add({date});
+        renderMenstrualCalendarProfile();
+      }));
+      document.getElementById('periodStartInput').addEventListener('change', renderMenstrualCalendarProfile);
+      const sorted = periodDays.sort();
+      if(sorted.length>=2){
+        const last=new Date(sorted[sorted.length-1]), prev=new Date(sorted[sorted.length-2]);
+        const len = Math.round((last-prev)/86400000);
+        const next = new Date(last); next.setDate(last.getDate()+len);
+        document.getElementById('cyclePrediction').innerHTML = `📅 Следующий цикл: ${next.toLocaleDateString()} (цикл ~${len} дн.)`;
+      } else if(sorted.length===1){
+        const next = new Date(sorted[0]); next.setDate(next.getDate()+28);
+        document.getElementById('cyclePrediction').innerHTML = `📅 Предполагаемый следующий: ${next.toLocaleDateString()}`;
+      } else document.getElementById('cyclePrediction').innerHTML = 'Отметьте начало';
+    }
+    document.getElementById('setPeriodBtn').addEventListener('click', async ()=>{
+      const d = document.getElementById('periodStartInput').value; if(!d) return;
+      if(!(await db.periodLog.where('date').equals(d).count())) await db.periodLog.add({date:d});
+      renderMenstrualCalendarProfile();
+    });
+    document.getElementById('exportDataBtn').addEventListener('click', async ()=>{
+      const w = await db.workouts.toArray();
+      let csv = "Date,Duration,Exercises\n";
+      w.forEach(x=>csv+=`${x.date},${x.duration},"${JSON.stringify(x.exercises)}"\n`);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv])); a.download = 'fittrack.csv'; a.click();
+    });
+
+    // ====== АВТОНОМНЫЙ ИИ ТРЕНЕР ======
+    const aiInput = document.getElementById('aiInput');
+    const aiSendBtn = document.getElementById('aiSendBtn');
+    const aiVoiceBtn = document.getElementById('aiVoiceBtn');
+    const chatMessages = document.getElementById('chatMessages');
+
+    function addMessage(text, sender) {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = `message ${sender}`;
+      msgDiv.innerHTML = `<div class="message-bubble">${text}</div>`;
+      chatMessages.appendChild(msgDiv);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+    function addTypingIndicator() {
+      const typingDiv = document.createElement('div');
+      typingDiv.className = 'message ai';
+      typingDiv.id = 'typingIndicator';
+      typingDiv.innerHTML = `<div class="message-bubble typing-indicator"><span></span><span></span><span></span></div>`;
+      chatMessages.appendChild(typingDiv);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+    function removeTypingIndicator() {
+      const ind = document.getElementById('typingIndicator');
+      if (ind) ind.remove();
+    }
+
+    async function getAIResponse(userMessage) {
+      await new Promise(r => setTimeout(r, 1200));
+      const msg = userMessage.toLowerCase();
+      if (msg.includes('привет') || msg.includes('здравствуй')) 
+        return "Привет! Я твой фитнес-ассистент. Могу рассказать про тренировки, питание, креатин, протеин и многое другое. Что интересует?";
+      if (msg.includes('жим') && (msg.includes('груд') || msg.includes('лежа'))) 
+        return "🏋️ Жим лежа: 3-4 подхода по 8-12 повторений с весом 70-80% от максимума. Для роста массы делай 3-4 подхода, для силы 4-5 по 5 повторений. Не забывай про разминку!";
+      if (msg.includes('присед') || (msg.includes('ноги') && msg.includes('тренир'))) 
+        return "🏋️ Приседания — база для ног. Рекомендую 3-5 подходов по 5-8 повторений для силы, или 3-4 по 10-15 для выносливости. Следи за спиной и глубиной седа!";
+      if (msg.includes('спина') && (msg.includes('тяга') || msg.includes('подтяг'))) 
+        return "💪 Для спины лучшие: подтягивания, тяга штанги в наклоне, тяга верхнего блока. Делай 3-4 подхода по 8-12 повторений.";
+      if (msg.includes('плечи') || msg.includes('дельт')) 
+        return "💪 Плечи: жим стоя/сидя, махи гантелями в стороны, тяга к подбородку. 3-4 подхода по 10-15 повторений для средней дельты.";
+      if (msg.includes('бицепс') || msg.includes('руки')) 
+        return "💪 Бицепс: подъём штанги/гантелей стоя, молотки. Трицепс: жим узким хватом, разгибания на блоке. 3 подхода по 10-12 повторений.";
+      if (msg.includes('план питания') || msg.includes('рацион')) 
+        return "🍽️ Для составления плана нужны данные: вес, рост, возраст, активность и цель (похудеть/набрать/поддержание). Могу рассчитать примерное КБЖУ.";
+      if (msg.includes('белок') || msg.includes('протеин')) 
+        return "🥩 Рекомендуемая норма белка: 1.6–2.2 г на кг веса тела. Источники: курица, яйца, рыба, творог, бобовые, протеиновые коктейли.";
+      if (msg.includes('креатин')) 
+        return "💊 Креатин моногидрат: 3-5 г ежедневно, без перерывов. Запивать достаточным количеством воды. Эффект накапливается.";
+      if (msg.includes('жиросжигание') || msg.includes('похуд')) 
+        return "🔥 Для похудения: дефицит 300-500 ккал в день, 2-3 кардио в неделю, сохранение силовых тренировок, сон 7-8 часов.";
+      if (msg.includes('масса') || msg.includes('набор')) 
+        return "📈 Для набора массы: профицит 200-400 ккал, упор на базовые упражнения, прогрессивная перегрузка, 1.6-2.2 г белка/кг.";
+      if (msg.includes('вода')) 
+        return "💧 Питьевой режим: 30-35 мл воды на кг веса в сутки. При тренировках — больше.";
+      if (msg.includes('сон') || msg.includes('восстанов')) 
+        return "😴 Сон 7-9 часов критически важен для роста мышц и восстановления нервной системы. Старайся ложиться до 23:00.";
+      return "🤔 Уточни вопрос. Я могу помочь с планом тренировок, расчётом КБЖУ, рекомендациями по добавкам (креатин, протеин), техникой упражнений.";
+    }
+
+    async function handleAIMessage(text) {
+      if (!text.trim()) return;
+      addMessage(text, 'user');
+      aiInput.value = '';
+      addTypingIndicator();
+      try {
+        const response = await getAIResponse(text);
+        removeTypingIndicator();
+        addMessage(response, 'ai');
+        if (voiceEnabled) speak(response);
+      } catch (error) {
+        removeTypingIndicator();
+        addMessage("Извините, произошла ошибка. Попробуйте переформулировать вопрос.", 'ai');
+      }
+    }
+
+    aiSendBtn.addEventListener('click', () => handleAIMessage(aiInput.value));
+    aiInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleAIMessage(aiInput.value); });
+
+    let recognition = null;
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'ru-RU';
+    }
+    aiVoiceBtn.addEventListener('click', () => {
+      if (!recognition) { alert('Голосовой ввод не поддерживается'); return; }
+      aiVoiceBtn.classList.add('recording');
+      recognition.start();
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        aiInput.value = transcript;
+        handleAIMessage(transcript);
+        aiVoiceBtn.classList.remove('recording');
+      };
+      recognition.onerror = () => aiVoiceBtn.classList.remove('recording');
+      recognition.onend = () => aiVoiceBtn.classList.remove('recording');
+    });
+    // ИНИЦИАЛИЗАЦИЯ
+    if ('Notification' in window) Notification.requestPermission();
+    renderWorkoutExercises();
+    applyLanguage('ru');
+    updateLevelUI();
+    updateStreak();
+    loadAchievements();
+  })();
+</script>
+</body>
+</html>
